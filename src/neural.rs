@@ -1,6 +1,9 @@
 use std::f32::consts::E;
 
-use faer::{traits::num_traits::Pow, *};
+use faer::{
+    traits::num_traits::{Pow, pow},
+    *,
+};
 
 pub struct Layer {
     pub matrix: Mat<f32>,
@@ -14,15 +17,12 @@ impl Layer {
      * colomn of matrix is weigth
      */
     pub fn new(neurals: usize, entrys: usize, f: fn(Mat<f32>) -> Mat<f32>) -> Self {
+        // randomize value inside here
         Self {
             matrix: Mat::<f32>::zeros(neurals, entrys),
             b: Mat::<f32>::zeros(neurals, 1),
             f,
         }
-    }
-
-    pub fn randomly_init(&mut self) {
-        // assign random value to all matrix
     }
 
     pub fn calcule(&self, entrys: Mat<f32>) -> Mat<f32> {
@@ -35,6 +35,8 @@ impl Layer {
         let a = (self.f)(z);
         a
     }
+
+    // test function
 
     pub fn get_w(&self, neural: usize, weight: usize) -> f32 {
         self.matrix[(neural, weight)]
@@ -84,11 +86,15 @@ impl Network {
         let mut layers = Vec::new();
         let mut weight = entrys;
         for (neural, f) in neurals {
-            layers.push(Layer::new(neural, weight, match f {
-                Activation::ReLU => |mat| mat.map(|x| RE_LU(*x)),
-                Activation::Sigmoid => |mat| mat.map(|x| SIGMOID(*x)),
-                Activation::Tanh => |mat| mat.map(|x| TANH(*x)),
-            }));
+            layers.push(Layer::new(
+                neural,
+                weight,
+                match f {
+                    Activation::ReLU => |mat| mat.map(|x| RE_LU(*x)),
+                    Activation::Sigmoid => |mat| mat.map(|x| SIGMOID(*x)),
+                    Activation::Tanh => |mat| mat.map(|x| TANH(*x)),
+                },
+            ));
 
             weight = neural;
         }
@@ -97,11 +103,17 @@ impl Network {
     }
 
     pub fn calcule(&self, entrys: Mat<f32>) -> Mat<f32> {
-        let mut previous= entrys;
+        let mut previous = entrys;
         for layer in &self.layers {
             previous = layer.calcule(previous);
         }
         previous
+    }
+
+    pub fn mean_squared_error(&self, given: Mat<f32>, wait: Mat<f32>) -> f32 {
+        let mut tmp = given - wait;
+        tmp = tmp.map(|x| x * x);
+        tmp.sum() / (tmp.ncols() as f32 * tmp.nrows() as f32)
     }
 }
 

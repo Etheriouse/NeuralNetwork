@@ -1,12 +1,13 @@
-
-
-use faer::{Mat, traits::num_traits::Pow};
-
 use crate::neural::{Activation, Layer, Network};
-
 mod neural;
 
-
+/**
+ * Todo =>
+ * 
+ * randomize when create layer
+ * backpropagation ( use mse to do it)
+ * gradient descending
+ */
 
 fn main() {
     println!("Hello, world!");
