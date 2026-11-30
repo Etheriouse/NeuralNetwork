@@ -1,20 +1,29 @@
 use core::fmt;
+use std::println;
 
 use faer::{Mat, Scale, unzip, zip};
 use rand::seq::SliceRandom;
 
 use crate::{
-    display::fmt_matrix,
     func::{ActiFn, D_RE_LU, D_SIGMOID, D_TANH, HE_INIT, RE_LU, SIGMOID, TANH, XAVIER_INIT},
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Layer {
     pub weight: Mat<f32>,
     b: Mat<f32>,
     f: ActiFn,
     pub(crate) tf: Activation,
 }
+
+#[derive(Debug, Clone)]
+
+pub enum Activation {
+    ReLU,
+    Sigmoid,
+    Tanh,
+}
+
 
 impl Layer {
     /**
@@ -76,13 +85,6 @@ pub struct Network {
     grad_b: Vec<Mat<f32>>,
 }
 
-#[derive(Debug)]
-pub enum Activation {
-    ReLU,
-    Sigmoid,
-    Tanh,
-}
-
 impl Network {
     // later construct a network from a already training network saved in file
 
@@ -115,8 +117,8 @@ impl Network {
 
     pub fn think(&self, entrys: &Mat<f32>) -> Mat<f32> {
         let mut previous = entrys.clone();
-        for (i, layer) in self.layers.iter().enumerate() {
-            let (z, a) = layer.calcule(&previous);
+        for (_, layer) in self.layers.iter().enumerate() {
+            let (_, a) = layer.calcule(&previous);
             // println!("Layer {}:", i + 1);
             // println!("  z = {z:?}");
             // println!("  a = {a:?}");
@@ -129,31 +131,60 @@ impl Network {
         &mut self,
         eta: f32,
         iteration: usize,
-        entrys: &Vec<Mat<f32>>,
-        wait: &Vec<Mat<f32>>,
+        x_train: &Vec<Mat<f32>>,
+        y_train: &Vec<Mat<f32>>,
+        x_validation: &Vec<Mat<f32>>,
+        y_validation: &Vec<Mat<f32>>,
+        x_test: &Vec<Mat<f32>>,
+        y_test: &Vec<Mat<f32>>,
         mse_each: usize,
     ) {
-        assert_eq!(entrys.len(), wait.len());
+        assert_eq!(x_train.len(), y_train.len());
+        assert_eq!(x_validation.len(), y_validation.len());
+        assert_eq!(x_test.len(), y_test.len());
 
         let mut rng = rand::rng();
-        let mut indexs: Vec<usize> = (0..entrys.len()).collect();
+        let mut indexs: Vec<usize> = (0..x_train.len()).collect();
+
+        let mut validation_loss;
+        let mut training_loss;
+
+        let mut best_val_loss = f32::INFINITY;
+        let mut best_layer = self.layers.clone();
 
         for i in 0..iteration {
             indexs.shuffle(&mut rng);
 
             for &i in &indexs {
-                let y = self.forward_propagation(&entrys[i]);
-                self.back_propagation(y, &wait[i]);
+                let y = self.forward_propagation(&x_train[i]);
+                self.back_propagation(y, &y_train[i]);
                 self.gradient_descent(eta);
+            }
+
+            training_loss = self.dataset_mse(x_train, y_train);
+            validation_loss = self.dataset_mse(x_validation, y_validation);
+
+            if validation_loss < best_val_loss {
+                best_val_loss = validation_loss;
+                best_layer = self.layers.clone();
             }
 
             if i % mse_each == 0 {
                 println!(
-                    "Iteration {i} | MSE = {:.6}",
-                    self.dataset_mse(entrys, wait)
+                    "epoch: {} | training_loss = {:.6}", i,
+                    training_loss
+                );
+                println!(
+                    "epoch: {} | validation_loss = {:.6}", i,
+                    validation_loss
                 );
             }
         }
+
+        self.layers = best_layer;
+        println!("test_loss = {:.6}", self.dataset_mse(x_test, y_test));        
+        
+
     }
 
     pub fn forward_propagation(&mut self, entrys: &Mat<f32>) -> Mat<f32> {
@@ -253,6 +284,9 @@ impl Network {
     }
 
     pub fn dataset_mse(&self, x: &[Mat<f32>], y_hat: &[Mat<f32>]) -> f32 {
+        assert_eq!(x.len(), y_hat.len());
+        assert!(!x.is_empty());
+
         let mut mse = 0.0;
 
         for (x, expected) in x.iter().zip(y_hat.iter()) {
